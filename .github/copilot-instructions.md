@@ -6,7 +6,7 @@
 It wraps the official Azure SDK clients (Blob, Queue, Tables) with fluent extension methods and higher-level typed abstractions, and provides utilities for Azure Functions authentication and configuration validation.
 
 - **Package ID**: `GuedesPlace.AzureTools`
-- **Target Frameworks**: `net8.0`, `net9.0`, `net10.0`
+- **Target Framework**: `net10.0`
 - **License**: Apache-2.0
 - **Repository**: https://github.com/GuedesPlace/AzureTools
 
@@ -16,6 +16,7 @@ It wraps the official Azure SDK clients (Blob, Queue, Tables) with fluent extens
 
 | Module | Namespace | Key Types |
 |---|---|---|
+| Commons | `GuedesPlace.AzureTools.Commons.Extensions` | `CommonsResultExtensions`, `ErrorResponse` |
 | Configuration | `GuedesPlace.AzureTools.Configuration.Extensions` | `IConfigurationExtensions` |
 | Blob Storage | `GuedesPlace.AzureTools.Blob.Extensions` | `BlobExtensions` |
 | Queue Storage | `GuedesPlace.AzureTools.Queue.Extensions` | `QueueExtensions` |
