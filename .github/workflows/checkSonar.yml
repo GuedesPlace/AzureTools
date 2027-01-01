@@ -8,12 +8,17 @@ on:
 jobs:
   build:
     name: Build and analyze
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
     steps:
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: 17
+          java-version: 21
           distribution: 'zulu' # Alternative distribution options are available.
       - uses: actions/checkout@v5
         with:
@@ -22,30 +27,33 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - name: Cache SonarQube Cloud packages
+      - name: Cache SonarQube Cloud packages and scanner
+        id: cache-sonar
         uses: actions/cache@v4
         with:
-          path: ~\sonar\cache
+          path: ~\.sonar\cache
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
-      - name: Cache SonarQube Cloud scanner
-        id: cache-sonar-scanner
-        uses: actions/cache@v4
-        with:
-          path: .\.sonar\scanner
-          key: ${{ runner.os }}-sonar-scanner
-          restore-keys: ${{ runner.os }}-sonar-scanner
       - name: Install SonarQube Cloud scanner
-        if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
+        if: steps.cache-sonar.outputs.cache-hit != 'true'
         shell: powershell
         run: |
-          New-Item -Path .\.sonar\scanner -ItemType Directory
-          dotnet tool update dotnet-sonarscanner --tool-path .\.sonar\scanner
+          dotnet tool update dotnet-sonarscanner --tool-path "$env:USERPROFILE\.sonar\cache\scanner"
+      - uses: SonarSource/sonarqube-auth-action@v1.2
+        id: auth
       - name: Build and analyze
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         shell: powershell
         run: |
-          .\.sonar\scanner\dotnet-sonarscanner begin /k:"GuedesPlace_AzureTools" /o:"guedesplace" /d:sonar.token="${{ secrets.SONAR_TOKEN }}" /d:sonar.host.url="https://sonarcloud.io"
-          dotnet build
-          .\.sonar\scanner\dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace("${{ steps.auth.outputs.sonar-token }}")) {
+            throw "OIDC auth failed: sonar-token output is empty. Check SonarCloud OIDC setup."
+          }
+
+          & "$env:USERPROFILE\.sonar\cache\scanner\dotnet-sonarscanner" begin /k:"GuedesPlace_AzureTools" /o:"guedesplace" /d:sonar.token="${{ steps.auth.outputs.sonar-token }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet build AzureTools.sln --configuration Release --no-incremental
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          & "$env:USERPROFILE\.sonar\cache\scanner\dotnet-sonarscanner" end /d:sonar.token="${{ steps.auth.outputs.sonar-token }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
