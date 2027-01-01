@@ -3,7 +3,7 @@
 [![NuGet](https://img.shields.io/nuget/v/GuedesPlace.AzureTools.svg)](https://www.nuget.org/packages/GuedesPlace.AzureTools)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/GuedesPlace.AzureTools.svg)](https://www.nuget.org/packages/GuedesPlace.AzureTools)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-![.NET](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010-512BD4)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4)
 
 A .NET helper library that wraps the official Azure SDK clients with fluent extension methods and higher-level typed abstractions. It reduces boilerplate when working with Azure Blob Storage, Queue Storage, Table Storage, and Azure Functions.
 
@@ -13,6 +13,7 @@ A .NET helper library that wraps the official Azure SDK clients with fluent exte
 
 - [Installation](#installation)
 - [Modules](#modules)
+  - [ROP / ASP.NET Core Integration](#rop--aspnet-core-integration)
   - [Configuration](#configuration)
   - [Blob Storage](#blob-storage)
   - [Queue Storage](#queue-storage)
@@ -28,11 +29,55 @@ A .NET helper library that wraps the official Azure SDK clients with fluent exte
 dotnet add package GuedesPlace.AzureTools
 ```
 
-Supports **.NET 8**, **.NET 9**, and **.NET 10**.
+Supports **.NET 10**.
 
 ---
 
 ## Modules
+
+### ROP / ASP.NET Core Integration
+
+Namespace: `GuedesPlace.AzureTools.Commons.Extensions`
+
+`Result<T>` values from `GuedesPlace.ROP` can be converted directly into ASP.NET Core action results. Successful results become `200 OK`; failed results become `400 Bad Request` with an `ErrorResponse`.
+
+```csharp
+using GuedesPlace.AzureTools.Commons.Extensions;
+using GuedesPlace.ROP;
+
+public async Task<IActionResult> Run(ILogger logger)
+{
+    Task<Result<string>> result = GetResultAsync();
+    return await result.ToActionResult(logger);
+}
+```
+
+An existing `Result<T>` can be converted synchronously:
+
+```csharp
+using GuedesPlace.ROP;
+
+Result<Order> result = Result<Order>.Success(order);
+IActionResult actionResult = result.ToActionResult();
+```
+
+Failures with a stored exception are logged when a logger is provided. Exception stack traces are omitted from responses by default. To include a stack trace for a controlled diagnostic environment, enable it explicitly:
+
+```csharp
+IActionResult actionResult = await resultTask.ToActionResult(
+    logger,
+    includeExceptionDetails: true);
+```
+
+The failure response uses `GuedesPlace.AzureTools.Commons.Models.ErrorResponse` and contains:
+
+```csharp
+public sealed record ErrorResponse(string Error, string? StackTrace);
+```
+
+> **Warning**: Only enable `includeExceptionDetails` where exposing diagnostic details cannot disclose sensitive application information.
+
+---
 
 ### Configuration
 
