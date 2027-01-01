@@ -1,23 +1,64 @@
-name: PublishToNuget
+name: Publish NuGet
 
 on:
   push:
-    branches: [ main ]
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-nuget
+  cancel-in-progress: false
 
 jobs:
-  build:
-
+  publish:
+    name: Build, test, package and publish
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      id-token: write
     steps:
-    - uses: actions/checkout@v5
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 10.0.x
-    - name: Restore dependencies
-      run: dotnet restore
-    - name: Build
-      run: dotnet build --configuration Release --no-restore
-    - name: Publish NuGet
-      run: dotnet nuget push GuedesPlace.AzureTools/bin/Release/*.nupkg -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json
+      - name: Configure git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore AzureTools.sln
+
+      - name: Build
+        run: dotnet build AzureTools.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test AzureTools.sln --configuration Release --no-build
+
+      - name: Verify release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' GuedesPlace.AzureTools/GuedesPlace.AzureTools.csproj)"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ "$tag_version" != "$package_version" ]]; then
+            echo "::error::Tag version $tag_version does not match package version $package_version."
+            exit 1
+          fi
+
+      - name: Pack
+        run: dotnet pack GuedesPlace.AzureTools/GuedesPlace.AzureTools.csproj --configuration Release --no-build --output artifacts
+
+      - name: NuGet login (OIDC to temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push package and symbols
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
